@@ -1,0 +1,17 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Klip | Video indir</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#f7f8f6;font:17px/1.55 system-ui,sans-serif}main{width:min(640px,90%);margin:clamp(44px,11vh,110px) auto}header{display:flex;align-items:center;gap:10px;font-weight:750;color:#dfefa0}i{display:inline-block;border:2px solid;border-radius:5px;padding:2px 6px;font-style:normal}section{margin-top:4rem}h1{font-size:clamp(42px,8vw,72px);letter-spacing:-.06em;line-height:1.05;margin:0}p,small{color:#c4cbd0}form{margin:32px 0;background:#1c2731;padding:24px;border-radius:20px}label{font-weight:650}input,button{width:100%;padding:15px;border-radius:9px;font:inherit}input{margin:8px 0 14px;border:1px solid #81909a;background:#121c25;color:white}button{background:#def29e;color:#14200a;border:0;font-weight:750;cursor:pointer}button:disabled{opacity:.65}output{display:block;margin-top:12px}output:empty{display:none}small{font-size:14px}
+</style><main><header><i aria-hidden="true">▷</i> Klip</header><section><h1>Video indir.</h1><p>YouTube, Instagram, X (Twitter) veya Vimeo video bağlantısını yapıştır.</p><form method="post"><label for="url">Video bağlantısı</label><input required type="url" id="url" name="url" placeholder="https://..." autocomplete="off"><button>Videoyu indir</button><output role="status"></output></form><small>Tek video · En fazla 200 MB · Özel davet bağlantısı</small></section></main>
+<script>
+const form=document.querySelector('form'), button=form.querySelector('button'), statusBox=form.querySelector('output');
+form.onsubmit=async event=>{
+ event.preventDefault();button.disabled=true;statusBox.textContent='Video hazırlanıyor. Bu sayfayı açık tut.';
+ try{
+ const response=await fetch(location.pathname,{method:'POST',body:new URLSearchParams(new FormData(form))});
+ if(!response.ok){statusBox.textContent=response.headers.get('content-type')?.includes('text/html')?'İstek tamamlanamadı. Tekrar dene.':await response.text();return}
+ const file=URL.createObjectURL(await response.blob()),a=document.createElement('a');
+ a.href=file;a.download=(response.headers.get('content-disposition')||'').match(/filename="?([^";]+)/i)?.[1]||'video.mp4';
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(file),60000);statusBox.textContent='Video hazır. İndirme başlatıldı.';
+ }catch{statusBox.textContent='Bağlantı kesildi. Tekrar dene.'}finally{button.disabled=false}
+};
+</script></html>

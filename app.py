@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
-from flask import Flask, request, abort, send_file
+from flask import Flask, Response, request, abort, send_file
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 8192
@@ -52,6 +52,19 @@ def video_url(raw):
     return None
 
 
+def youtube_error(details):
+    details = details.lower().replace("’", "'")
+    if "not a bot" in details or "http error 429" in details:
+        return "YouTube sunucudan gelen isteği sınırladı veya doğrulama istedi. Daha sonra tekrar dene."
+    if "private video" in details or "confirm your age" in details or "members-only" in details:
+        return "YouTube bu video için hesap erişimi istiyor. Herkese açık başka bir video dene."
+    if "http error 403" in details:
+        return "YouTube video dosyasına erişimi reddetti (403)."
+    if "requested format is not available" in details:
+        return "YouTube bu video için indirilebilir bir biçim sunmadı."
+    return "YouTube videosu alınamadı. Daha kısa, herkese açık başka bir videoyla dene."
+
+
 @app.after_request
 def privacy(response):
     response.headers.update({"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
@@ -81,17 +94,24 @@ def download(token):
                    "--merge-output-format", "mp4", "--restrict-filenames",
                    "--socket-timeout", "15", "--retries", "1", "-P", folder,
                    "-o", "%(title).75B-%(id)s.%(ext)s", "--", url]
+            youtube = urlsplit(url).hostname == "www.youtube.com"
+            if youtube:
+                cmd[cmd.index("-f") + 1] += "/bv[height<=1080]+ba"
             if os.environ.get("KLIP_JS_RUNTIME") == "node":
                 cmd[1:1] = ["--js-runtimes", "node"]
             process = subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL,
-                                       stderr=subprocess.DEVNULL)
+                                       stderr=subprocess.PIPE if youtube else subprocess.DEVNULL)
             try:
-                status = process.wait(timeout=240)
+                _, errors = process.communicate(timeout=240)
+                status = process.returncode
             except subprocess.TimeoutExpired:
                 os.killpg(process.pid, signal.SIGKILL)
-                process.wait()
+                process.communicate()
                 return "Hazırlama süresi doldu. Daha kısa bir video dene.", 504
             files = [p for p in Path(folder).iterdir() if p.suffix in {".mp4", ".webm", ".mkv", ".mov"}]
+            if youtube and (status or len(files) != 1):
+                return Response(youtube_error((errors or b"").decode(errors="replace")),
+                                status=422, mimetype="text/plain")
             if status or len(files) != 1:
                 return "Video alınamadı. Bağlantı giriş gerektiriyor, platform erişimi engelliyor veya video sınırı aşıyor olabilir.", 422
             file = files[0]
